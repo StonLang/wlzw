@@ -1,0 +1,5 @@
+# 统一换行符，避免 Windows/Linux 协作时整文件变更
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
