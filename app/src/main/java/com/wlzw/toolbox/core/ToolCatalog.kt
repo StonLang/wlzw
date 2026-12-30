@@ -4,6 +4,7 @@ import com.wlzw.toolbox.feature.tools.cable.CableSpecFragment
 import com.wlzw.toolbox.feature.tools.cable.PinoutFragment
 import com.wlzw.toolbox.feature.tools.field.DeviceRefFragment
 import com.wlzw.toolbox.feature.tools.field.FaultGuideFragment
+import com.wlzw.toolbox.feature.tools.field.UvcMonitorFragment
 import com.wlzw.toolbox.feature.tools.field.WorkOrderFragment
 import com.wlzw.toolbox.feature.tools.fiber.FiberBudgetFragment
 import com.wlzw.toolbox.feature.tools.fiber.PowerConvertFragment
@@ -79,9 +80,9 @@ object ToolCatalog {
             ToolSpec(
                 id = "speedtest",
                 title = "宽带测速",
-                summary = "下行上行吞吐量实测",
+                summary = "吞吐实测 + WiFi 泡流量",
                 category = ToolCategory.NETWORK,
-                keywords = listOf("测速", "带宽", "速度", "下载", "上传", "mbps"),
+                keywords = listOf("测速", "带宽", "速度", "下载", "上传", "mbps", "泡流量", "刷流量", "消耗流量"),
                 factory = { SpeedTestFragment() }
             )
         )
@@ -135,6 +136,16 @@ object ToolCatalog {
                 category = ToolCategory.FIELD,
                 keywords = listOf("光猫", "默认地址", "密码", "指示灯", "pon", "vlan", "端口"),
                 factory = { DeviceRefFragment() }
+            )
+        )
+        registry.register(
+            ToolSpec(
+                id = "uvc-monitor",
+                title = "USB 监视器",
+                summary = "手机当 HDMI 采集屏",
+                category = ToolCategory.FIELD,
+                keywords = listOf("监视器", "屏幕", "采集卡", "hdmi", "uvc", "otg", "相机", "监看"),
+                factory = { UvcMonitorFragment() }
             )
         )
     }

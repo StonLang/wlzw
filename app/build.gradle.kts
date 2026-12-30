@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "com.wlzw.toolbox"
     compileSdk = 34
+    // UVC 等时传输由 native 实现，沿用 camera 工程的 NDK / CMake 配置
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.wlzw.toolbox"
@@ -14,6 +16,20 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++17"
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {

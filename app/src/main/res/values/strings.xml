@@ -1,5 +1,7 @@
 <resources>
-    <string name="app_name">装维工具箱</string>
-    <string name="home_title">装维工具箱</string>
+    <string name="app_name">邹天网络装维</string>
+    <string name="home_title">邹天网络装维</string>
     <string name="home_search_hint">搜索工具，如 光功率 / 线序 / 测速</string>
+    <string name="about_entry">关于与版权</string>
+    <string name="app_owner">邹天</string>
 </resources>

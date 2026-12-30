@@ -1,5 +1,6 @@
 package com.wlzw.toolbox.core.net
 
+import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -10,6 +11,43 @@ import java.util.Random
 
 /** 基于 Socket / HttpURLConnection 的零依赖实现。 */
 class AndroidNetworkProbe : NetworkProbe {
+
+    override fun publicIp(): PublicIpInfo {
+        queryPublicIpFrom("http://ip-api.com/json/?lang=zh-CN&fields=status,message,country,regionName,city,isp,as,query")
+            ?.let { return it }
+        queryPublicIpFrom("https://ipinfo.io/json")
+            ?.let { return it }
+        return PublicIpInfo("", "", "", "", "公网出口查询失败，请检查网络")
+    }
+
+    /** 依次尝试两个免鉴权的公网 IP 接口，成功返回解析结果，失败返回 null 以便换源。 */
+    private fun queryPublicIpFrom(endpoint: String): PublicIpInfo? {
+        return try {
+            val conn = URL(endpoint).openConnection() as HttpURLConnection
+            conn.connectTimeout = 6000
+            conn.readTimeout = 6000
+            conn.setRequestProperty("User-Agent", "WlzwToolbox/1.0")
+            try {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val ip = json.optString("query").ifBlank { json.optString("ip") }
+                if (ip.isBlank()) return null
+                val isp = json.optString("isp").ifBlank { json.optString("org") }
+                val asName = json.optString("as")
+                val location = listOf(
+                    json.optString("country"),
+                    json.optString("regionName"),
+                    json.optString("region"),
+                    json.optString("city")
+                ).filter { it.isNotBlank() }.distinct().joinToString(" ")
+                PublicIpInfo(ip = ip, isp = isp, asName = asName, location = location)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     override fun tcpRtt(host: String, port: Int, timeoutMs: Int): Long? {
         val start = System.nanoTime()

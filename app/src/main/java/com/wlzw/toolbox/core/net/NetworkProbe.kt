@@ -26,10 +26,25 @@ data class SpeedResult(
         get() = if (elapsedMs <= 0) 0.0 else bytes * 8.0 / elapsedMs / 1000.0
 }
 
+/** 公网出口信息（用于判断宽带/流量归属运营商）。 */
+data class PublicIpInfo(
+    val ip: String,
+    val isp: String,
+    val asName: String,
+    val location: String,
+    val error: String? = null
+) {
+    val ok: Boolean get() = error == null
+    val carrier: String? get() = CarrierResolver.normalize(isp, null, asName)
+}
+
 /**
  * 网络探测能力接口。工具只依赖此接口，具体实现（Socket/HttpURLConnection）可替换、可 mock。
  */
 interface NetworkProbe {
+
+    /** 查询公网出口 IP 与运营商归属，失败时返回带 error 的结果。 */
+    fun publicIp(): PublicIpInfo
 
     /** TCP 建连往返耗时（毫秒），失败返回 null。免 root 的延迟测量方式。 */
     fun tcpRtt(host: String, port: Int, timeoutMs: Int = 1500): Long?

@@ -1,5 +1,6 @@
 package com.wlzw.toolbox.feature.home
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
@@ -13,6 +14,7 @@ import com.wlzw.toolbox.R
 import com.wlzw.toolbox.WlzwApp
 import com.wlzw.toolbox.core.ToolCategory
 import com.wlzw.toolbox.core.ui.Ui
+import com.wlzw.toolbox.feature.about.AboutActivity
 import com.wlzw.toolbox.feature.toolhost.ToolHostActivity
 
 class HomeActivity : AppCompatActivity() {
@@ -36,6 +38,17 @@ class HomeActivity : AppCompatActivity() {
         recycler.adapter = adapter
 
         findViewById<TextInputEditText>(R.id.searchInput).doAfterTextChanged { refresh() }
+
+        // 底部关于入口：带实际版本号
+        findViewById<TextView>(R.id.aboutEntry).apply {
+            val name = runCatching {
+                packageManager.getPackageInfo(packageName, 0).versionName
+            }.getOrNull()
+            text = getString(R.string.about_entry) + if (name != null) " · v$name" else ""
+            setOnClickListener {
+                startActivity(Intent(this@HomeActivity, AboutActivity::class.java))
+            }
+        }
 
         buildChips()
         refresh()

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <string name="status_no_device">未检测到 USB 视频设备\n\n请用 OTG 数据线连接 UVC 采集卡或 UVC 摄像头\n（相机 HDMI 输出 → HDMI 采集卡 → 手机）</string>
+    <string name="status_permission_denied">USB 权限被拒绝，请重新插拔设备</string>
+    <string name="status_not_uvc">该设备不是可用的 UVC 视频设备\n（可能只提供等时传输接口）</string>
+    <string name="status_open_failed">无法打开 USB 设备，请确认数据线支持 OTG 且供电充足</string>
+    <string name="status_config_failed">视频格式协商失败，请尝试其它分辨率</string>
+    <string name="status_stream_failed">启动视频流失败，请重新插拔设备</string>
+    <string name="status_connecting">正在连接设备…</string>
+    <string name="status_no_signal">无信号：采集卡未收到有效 HDMI 输入\n\n请确认电脑/相机已向采集卡输出画面（Windows 显示设置中应能看到该采集卡作为显示器）</string>
+
+    <string name="btn_peaking">峰值</string>
+    <string name="btn_zebra">斑马</string>
+    <string name="btn_false_color">伪彩</string>
+    <string name="btn_histogram">直方图</string>
+    <string name="btn_mirror">镜像</string>
+    <string name="btn_screenshot">截图</string>
+    <string name="btn_diag">诊断</string>
+    <string name="btn_retry">重连</string>
+    <string name="btn_format">格式</string>
+    <string name="btn_reset">复位</string>
+
+    <string name="label_peaking">峰值</string>
+    <string name="label_zebra">斑马</string>
+
+    <string name="mirror_off">镜像</string>
+    <string name="mirror_h">镜像 H</string>
+    <string name="mirror_v">镜像 V</string>
+    <string name="mirror_hv">镜像 HV</string>
+
+    <string name="dialog_format_title">选择输入格式</string>
+    <string name="toast_saved">截图已保存：%1$s</string>
+    <string name="toast_save_failed">截图保存失败</string>
+    <string name="toast_need_storage">需要存储权限才能保存截图</string>
+    <string name="hud_waiting">等待数据…</string>
+</resources>

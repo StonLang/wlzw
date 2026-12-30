@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 
 /**
@@ -53,16 +54,37 @@ class AndroidWifiProvider(private val context: Context) : WifiProvider {
         }
 
         var ip: String? = null
+        var prefixLength: Int? = null
         var gateway: String? = null
         val dns = mutableListOf<String>()
+        val ipv6 = mutableListOf<String>()
+        var httpProxy: String? = null
         network?.let { n ->
             val lp = cm?.getLinkProperties(n)
             lp?.linkAddresses?.firstOrNull { !it.address.isLoopbackAddress && it.address.address.size == 4 }
-                ?.let { ip = it.address.hostAddress }
+                ?.let {
+                    ip = it.address.hostAddress
+                    prefixLength = it.prefixLength
+                }
+            lp?.linkAddresses?.forEach { link ->
+                if (link.address.address.size == 16 && !link.address.isLoopbackAddress && !link.address.isLinkLocalAddress) {
+                    link.address.hostAddress?.let { v6 -> ipv6.add(v6.substringBefore('%')) }
+                }
+            }
             lp?.routes?.firstOrNull { it.isDefaultRoute && it.gateway != null }
                 ?.let { gateway = it.gateway?.hostAddress }
             lp?.dnsServers?.forEach { d -> d.hostAddress?.let { dns.add(it) } }
+            lp?.httpProxy?.let { proxy ->
+                httpProxy = if (proxy.port > 0) "${proxy.host}:${proxy.port}" else proxy.host
+            }
         }
+
+        val isVpn = caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        val isCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+
+        val telephony = context.getSystemService(TelephonyManager::class.java)
+        val simCarrier = CarrierResolver.simCarrier(telephony)
+        val cellularType = if (isCellular) CarrierResolver.cellularType(telephony) else null
 
         return WifiSnapshot(
             connected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
@@ -75,7 +97,13 @@ class AndroidWifiProvider(private val context: Context) : WifiProvider {
             ip = ip,
             gateway = gateway,
             dns = dns,
-            ssidRestricted = restricted
+            ssidRestricted = restricted,
+            prefixLength = prefixLength,
+            ipv6 = ipv6,
+            httpProxy = httpProxy,
+            isVpn = isVpn,
+            simCarrier = simCarrier,
+            cellularType = cellularType
         )
     }
 

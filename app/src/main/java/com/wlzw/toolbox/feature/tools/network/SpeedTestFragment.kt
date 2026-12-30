@@ -1,12 +1,17 @@
 package com.wlzw.toolbox.feature.tools.network
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.widget.SwitchCompat
 import com.wlzw.toolbox.R
 import com.wlzw.toolbox.core.async.Async
 import com.wlzw.toolbox.core.net.NetworkProbe
+import com.wlzw.toolbox.core.net.PublicIpInfo
 import com.wlzw.toolbox.core.net.WifiSnapshot
 import com.wlzw.toolbox.core.ui.Fmt
 import com.wlzw.toolbox.core.ui.ResultPanel
@@ -52,6 +57,129 @@ class SpeedTestFragment : ToolFragment() {
     private var down: Outcome? = null
     private var up: Outcome? = null
 
+    private var publicIpCache: PublicIpInfo? = null
+    private var publicLoading = false
+    private var refreshConnectionHook: (() -> Unit)? = null
+
+    /** 公网出口决定"这条宽带是谁家的"，查询放后台，避免阻塞界面。 */
+    private fun loadPublicIp() {
+        if (publicLoading) return
+        publicLoading = true
+        refreshConnectionHook?.invoke()
+        Async.io {
+            val info = env.net.publicIp()
+            Async.ui {
+                publicLoading = false
+                if (!isAdded) return@ui
+                publicIpCache = info
+                refreshConnectionHook?.invoke()
+            }
+        }
+    }
+
+    // ---------- 流量消耗（泡流量） ----------
+    private var burning = false
+    private val burnBytes = AtomicLong(0)
+    private var burnStartAt = 0L
+    private var burnSwitch: SwitchCompat? = null
+    private var burnValue: TextView? = null
+    private var burnDetail: TextView? = null
+    private val burnHandler = Handler(Looper.getMainLooper())
+    private val burnTicker = object : Runnable {
+        override fun run() {
+            if (!burning) return
+            updateBurnUi()
+            burnHandler.postDelayed(this, 1000)
+        }
+    }
+
+    /** 开耗流量前先确认在 WiFi 上，避免用掉流量卡。 */
+    private fun startBurn(ctx: Context) {
+        val snap = env.wifi.snapshot()
+        if (snap.transport != "WiFi") {
+            toast("只在 WiFi 下生效：当前是${snap.transport}，已阻止以免消耗流量卡")
+            burnSwitch?.isChecked = false
+            return
+        }
+        if (burning) return
+
+        burning = true
+        burnBytes.set(0)
+        burnStartAt = System.currentTimeMillis()
+        burnHandler.removeCallbacks(burnTicker)
+        burnHandler.post(burnTicker)
+        updateBurnUi()
+
+        // 多条连接循环拉大文件，直到关闭开关或离开 WiFi
+        repeat(BURN_STREAMS) {
+            Async.io {
+                while (burning) {
+                    var last = 0L
+                    val result = runCatching {
+                        env.net.download(
+                            url = BURN_URL,
+                            maxBytes = 900L * 1024 * 1024,
+                            maxMillis = 60_000,
+                            onSample = { sample ->
+                                val delta = sample.bytes - last
+                                last = sample.bytes
+                                if (delta > 0) burnBytes.addAndGet(delta)
+                            },
+                            shouldStop = { !burning }
+                        )
+                    }
+                    if (!burning) break
+                    if (result.getOrNull()?.ok != true) Thread.sleep(800)
+                }
+            }
+        }
+    }
+
+    private fun stopBurn(reason: String? = null) {
+        val wasBurning = burning
+        burning = false
+        burnHandler.removeCallbacks(burnTicker)
+        if (burnSwitch?.isChecked == true) burnSwitch?.isChecked = false
+        reason?.let { toast(it) }
+        if (wasBurning) {
+            burnDetail?.text = "已停止 · 本次共消耗 ${formatData(burnBytes.get())}"
+            burnValue?.text = formatData(burnBytes.get())
+        }
+    }
+
+    private fun updateBurnUi() {
+        val valueView = burnValue ?: return
+        val detailView = burnDetail ?: return
+        if (!burning) {
+            valueView.text = formatData(burnBytes.get())
+            return
+        }
+        val snap = env.wifi.snapshot()
+        if (snap.transport != "WiFi") {
+            stopBurn("已切到${snap.transport}，自动停止以免消耗流量卡")
+            return
+        }
+        val bytes = burnBytes.get()
+        val seconds = ((System.currentTimeMillis() - burnStartAt) / 1000).coerceAtLeast(1)
+        val mbPerSec = bytes / 1024.0 / 1024.0 / seconds
+        val mbps = bytes * 8.0 / seconds / 1_000_000
+        val perHour = bytes * 3600L / seconds
+        valueView.text = formatData(bytes)
+        detailView.text = String.format(
+            Locale.US,
+            "%.1f MB/s · %.0f Mbps · 已运行 %d 秒 · 折合 %s/小时",
+            mbPerSec, mbps, seconds, formatData(perHour)
+        )
+    }
+
+    /** 流量显示：小于 1G 用 MB，超过后自动换算成 GB。 */
+    private fun formatData(bytes: Long): String = when {
+        bytes >= 1024L * 1024 * 1024 -> String.format(Locale.US, "%.2f GB", bytes / 1024.0 / 1024 / 1024)
+        bytes >= 1024L * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024)
+        bytes >= 1024 -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+
     override fun buildContent(ctx: Context, root: LinearLayout) {
         val probe: NetworkProbe = env.net
 
@@ -77,14 +205,29 @@ class SpeedTestFragment : ToolFragment() {
                 connPanel.put("频段", if (it < 3000) "2.4 GHz（上限低）" else "5 GHz", if (it < 3000) R.color.warn else R.color.ok)
             }
             snap.gateway?.let { connPanel.put("网关", it) }
+
+            val pub = publicIpCache
+            when {
+                pub == null -> connPanel.put(
+                    "公网出口", if (publicLoading) "查询中…" else "待查询", R.color.muted
+                )
+                pub.error != null -> connPanel.put("公网出口", pub.error, R.color.warn)
+                else -> connPanel.put(
+                    "宽带出口 · 运营商",
+                    "${pub.carrier ?: "未识别"} · ${pub.ip}",
+                    if (pub.carrier != null) R.color.ok else R.color.muted
+                )
+            }
         }
+        refreshConnectionHook = { refreshConnection() }
         refreshConnection()
+        loadPublicIp()
 
         root.add(
             Ui.section(
                 ctx, "当前连接", Ui.column(ctx).apply {
                     add(connPanel, bottomDp = 8)
-                    add(Ui.secondaryButton(ctx, "刷新连接信息") { refreshConnection() })
+                    add(Ui.secondaryButton(ctx, "刷新连接信息") { refreshConnection(); loadPublicIp() })
                 }
             ), bottomDp = 12
         )
@@ -346,6 +489,38 @@ class SpeedTestFragment : ToolFragment() {
         root.add(panel, bottomDp = 12)
         root.add(hintBox, bottomDp = 12)
 
+        // ---------- ⑤ 流量消耗（泡流量） ----------
+        val burnSwitchView = SwitchCompat(ctx).apply {
+            text = "开始消耗流量（仅 WiFi）"
+            isChecked = false
+            setPadding(0, ctx.dp(4), 0, ctx.dp(4))
+        }
+        val burnValueView = Ui.bigValue(ctx, "0 MB", "")
+        val burnDetailView = Ui.caption(ctx, "未开启：开启后持续下载大文件消耗流量，仅在 WiFi 下生效")
+        burnSwitch = burnSwitchView
+        burnValue = burnValueView
+        burnDetail = burnDetailView
+        burnSwitchView.setOnCheckedChangeListener { _, checked ->
+            if (checked) startBurn(ctx) else stopBurn()
+        }
+
+        root.add(
+            Ui.section(
+                ctx, "流量消耗（泡流量 · 仅 WiFi）", Ui.column(ctx).apply {
+                    add(burnSwitchView, bottomDp = 6)
+                    add(burnValueView, bottomDp = 4)
+                    add(burnDetailView, bottomDp = 8)
+                    add(
+                        Ui.caption(
+                            ctx,
+                            "开启后 4 条连接循环下载国内大文件，持续消耗 WiFi 流量；关闭开关、离开本页或切到移动网络都会立即停止。" +
+                                "与测速同时开启会拉低测速成绩，属正常现象。"
+                        )
+                    )
+                }
+            ), bottomDp = 12
+        )
+
         root.add(
             Ui.card(
                 ctx,
@@ -415,6 +590,7 @@ class SpeedTestFragment : ToolFragment() {
 
     override fun onToolStop() {
         running = false
+        stopBurn()
     }
 
     private fun mbpsOf(bytes: Long, elapsedMs: Long): Double =
@@ -437,6 +613,10 @@ class SpeedTestFragment : ToolFragment() {
     private companion object {
         const val TUNA_ISO =
             "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-releases/24.04/ubuntu-24.04.3-live-server-amd64.iso"
+
+        /** 泡流量用的下载源与并发数。 */
+        const val BURN_URL = TUNA_ISO
+        const val BURN_STREAMS = 4
 
         val NODES = listOf(
             SpeedNode(
